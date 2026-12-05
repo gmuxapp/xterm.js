@@ -56,11 +56,16 @@ export class SixelImageStorage {
    */
   public advanceCursor(height: number): void {
     if (this._opts.sixelScrolling) {
+      // `height` is in sixel pixels (CSS pixels), while the renderer's cellSize
+      // is in device pixels (see ImageRenderer.cellSize), so scale it to device
+      // pixels before converting to rows. The CSS-sized default needs no scaling.
       let cellSize = this._renderer.cellSize;
+      let scale = this._renderer.dpr;
       if (cellSize.width === -1 || cellSize.height === -1) {
         cellSize = CELL_SIZE_DEFAULT;
+        scale = 1;
       }
-      const rows = Math.ceil(height / cellSize.height);
+      const rows = Math.ceil(height * scale / cellSize.height);
       for (let i = 1; i < rows; ++i) {
         this._terminal._core._inputHandler.lineFeed();
       }

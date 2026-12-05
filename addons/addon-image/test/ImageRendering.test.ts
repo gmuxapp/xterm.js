@@ -257,3 +257,39 @@ for (const dpr of DPRS) {
     });
   });
 }
+
+// An empty sixel that carries only a raster height (no pixels) just advances
+// the cursor by that height (jerch/xterm-addon-image#37). The height is in
+// sixel pixels, i.e. CSS pixels, so the number of rows advanced must not
+// depend on devicePixelRatio even though the image layer works in device
+// pixels.
+for (const dpr of DPRS) {
+  test.describe(`empty sixel cursor advance (dpr=${dpr})`, () => {
+    const HEIGHT = 100;
+    let ctx: ITestContext;
+    test.beforeAll(async ({ browser }) => {
+      ctx = await createTestContext(browser, { deviceScaleFactor: dpr });
+      await openTerminal(ctx, { cols: 80, rows: 24 });
+    });
+    test.afterAll(async () => await ctx.page.close());
+
+    test(`raster height ${HEIGHT}px advances by css rows`, async () => {
+      await ctx.page.evaluate(`
+        window.term.reset();
+        window.imageAddon?.dispose();
+        window.imageAddon = new ImageAddon({ sixelPaletteLimit: 512 });
+        window.term.loadAddon(window.imageAddon);
+      `);
+      await ctx.page.evaluate('window.term.write("\\x1b[H")');
+      await ctx.proxy.write(`\x1bPq"1;1;0;${HEIGHT}#0\x1b\\`);
+      await timeout(100);
+      const cssCellHeight = await ctx.page.evaluate<number>(
+        'window.term._core._renderService.dimensions.css.cell.height');
+      const cursorY = await ctx.page.evaluate<number>('window.term.buffer.active.cursorY');
+      const expected = Math.ceil(HEIGHT / cssCellHeight) - 1;
+      ok(expected > 1, `test needs a multi-row height, css cell height ${cssCellHeight}`);
+      ok(cursorY === expected,
+        `cursor should advance ${expected} rows (css cell height ${cssCellHeight}), got ${cursorY}`);
+    });
+  });
+}
